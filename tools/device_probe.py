@@ -1,0 +1,89 @@
+"""Read-only ADB evidence capture for Crystal Quarry; preserves binary save/screenshot bytes."""
+import argparse
+import json
+import re
+import struct
+import subprocess
+import zlib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PACKAGE = "tw.crystalquarry"
+
+def adb(serial, *args, check=True):
+    result = subprocess.run(["adb", "-s", serial, *args], capture_output=True, timeout=45)
+    if check and result.returncode:
+        raise RuntimeError(result.stderr.decode("utf-8", "replace") + result.stdout.decode("utf-8", "replace"))
+    return result
+
+def decode_save(data):
+    if not data:
+        return None
+    assert len(data) >= 43
+    assert zlib.crc32(data[:-8]) == struct.unpack(">Q", data[-8:])[0], "Save CRC mismatch"
+    offset = 0
+    def read(fmt):
+        nonlocal offset
+        values = struct.unpack_from(">" + fmt, data, offset)
+        offset += struct.calcsize(">" + fmt)
+        return values[0] if len(values) == 1 else values
+    assert read("I") == 0x43515931
+    assert read("I") == 1
+    preferences = dict(zip(["haptics", "reducedMotion", "arrows"], [read("?"), read("?"), read("?")]))
+    best = {}
+    for difficulty in ("EASY", "NORMAL", "HARD"):
+        present, score = read("?"), read("q")
+        if present:
+            best[difficulty] = score
+    game = None
+    if read("?"):
+        length = read("H")
+        difficulty = data[offset:offset + length].decode("utf-8")
+        offset += length
+        game = {"difficulty": difficulty, "board": list(read("25i")), "score": read("q"),
+                "highest": read("i"), "untilStone": read("i"), "stonesBroken": read("i"),
+                "turns": read("i"), "over": read("?"), "rngState": read("q")}
+    assert offset == len(data) - 8
+    return {"preferences": preferences, "best": best, "game": game}
+
+def encode_save(save):
+    payload = bytearray(struct.pack(">II", 0x43515931, 1))
+    p = save["preferences"]
+    payload.extend(struct.pack(">???", p["haptics"], p["reducedMotion"], p["arrows"]))
+    for difficulty in ("EASY", "NORMAL", "HARD"):
+        payload.extend(struct.pack(">?q", difficulty in save["best"], save["best"].get(difficulty, 0)))
+    game = save.get("game")
+    payload.extend(struct.pack(">?", game is not None))
+    if game:
+        difficulty = game["difficulty"].encode("utf-8")
+        payload.extend(struct.pack(">H", len(difficulty)) + difficulty)
+        payload.extend(struct.pack(">25i", *game["board"]))
+        payload.extend(struct.pack(">qiiii?q", game["score"], game["highest"], game["untilStone"],
+                                   game["stonesBroken"], game["turns"], game["over"], game["rngState"]))
+    return bytes(payload) + struct.pack(">Q", zlib.crc32(payload))
+
+def read_save(serial):
+    result = adb(serial, "exec-out", "run-as", PACKAGE, "cat", "files/quarry-v1.bin", check=False)
+    if result.returncode or result.stdout.startswith((b"cat:", b"run-as:")):
+        return None, None
+    return result.stdout, decode_save(result.stdout)
+
+def snapshot(serial, name):
+    folder = ROOT / "artifacts" / "device-test"
+    folder.mkdir(parents=True, exist_ok=True)
+    image = adb(serial, "exec-out", "screencap", "-p").stdout
+    assert image.startswith(b"\x89PNG\r\n\x1a\n"), "Invalid screenshot"
+    (folder / f"{name}.png").write_bytes(image)
+    raw, save = read_save(serial)
+    if raw:
+        (folder / f"{name}.bin").write_bytes(raw)
+    (folder / f"{name}.json").write_text(json.dumps(save, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps({"snapshot": name, "save": save}, ensure_ascii=False))
+    return save
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("name")
+    parser.add_argument("--serial", default="192.168.1.18:5555")
+    args = parser.parse_args()
+    snapshot(args.serial, args.name)

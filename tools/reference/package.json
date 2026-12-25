@@ -1,0 +1,7 @@
+{
+  "name": "quarry-upstream-fixtures",
+  "private": true,
+  "type": "module",
+  "scripts": { "fixtures": "node generate.mjs" },
+  "devDependencies": { "typescript": "5.7.3" }
+}
