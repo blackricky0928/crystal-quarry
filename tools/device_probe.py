@@ -10,6 +10,12 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = "tw.crystalquarry"
 
+def ensure_foreground(serial):
+    windows = adb(serial, "shell", "dumpsys", "window", "windows").stdout.decode("utf-8", "replace")
+    focus = re.search(r"mCurrentFocus=(.*)", windows)
+    if not focus or PACKAGE + "/" not in focus.group(1):
+        raise RuntimeError("Device foreground changed; stopping to avoid interacting with another app")
+
 def adb(serial, *args, check=True):
     result = subprocess.run(["adb", "-s", serial, *args], capture_output=True, timeout=45)
     if check and result.returncode:
@@ -19,6 +25,8 @@ def adb(serial, *args, check=True):
 def decode_save(data):
     if not data:
         return None
+    if data[:4] == b'CQY2':
+        return decode_v2(data)
     assert len(data) >= 43
     assert zlib.crc32(data[:-8]) == struct.unpack(">Q", data[-8:])[0], "Save CRC mismatch"
     offset = 0
@@ -46,6 +54,36 @@ def decode_save(data):
     assert offset == len(data) - 8
     return {"preferences": preferences, "best": best, "game": game}
 
+def decode_v2(data):
+    assert zlib.crc32(data[:-8]) == struct.unpack(">Q", data[-8:])[0]
+    offset = 0
+    def read(fmt):
+        nonlocal offset
+        values = struct.unpack_from(">" + fmt, data, offset)
+        offset += struct.calcsize(">" + fmt)
+        return values[0] if len(values) == 1 else list(values)
+    def string():
+        nonlocal offset
+        length = read("H")
+        value = data[offset:offset+length].decode("utf-8")
+        offset += length
+        return value
+    assert read("I") == 0x43515932 and read("I") == 2
+    length = read("I")
+    save = decode_save(data[offset:offset+length])
+    offset += length
+    save["completed"] = [read("i") for _ in range(read("i"))]
+    save["campaign"] = None
+    if read("?"):
+        level = {"id": read("i"), "version": read("i"), "title": string(), "hint": string(),
+                 "goalKind": string(), "target": read("q"), "moveLimit": read("i"),
+                 "stoneEvery": read("i"), "stoneHits": read("i"), "initialBoard": read("25i"), "seed": read("q")}
+        state = {"board": read("25i"), "score": read("q"), "highest": read("i"), "untilStone": read("i"),
+                 "stonesBroken": read("i"), "turns": read("i"), "over": read("?"), "rngState": read("q")}
+        save["campaign"] = {"level": level, "state": state}
+    assert offset == len(data) - 8
+    return save
+
 def encode_save(save):
     payload = bytearray(struct.pack(">II", 0x43515931, 1))
     p = save["preferences"]
@@ -63,12 +101,16 @@ def encode_save(save):
     return bytes(payload) + struct.pack(">Q", zlib.crc32(payload))
 
 def read_save(serial):
+    result = adb(serial, "exec-out", "run-as", PACKAGE, "cat", "files/quarry-v2.bin", check=False)
+    if not result.returncode and not result.stdout.startswith((b"cat:", b"run-as:")) and result.stdout:
+        return result.stdout, decode_save(result.stdout)
     result = adb(serial, "exec-out", "run-as", PACKAGE, "cat", "files/quarry-v1.bin", check=False)
     if result.returncode or result.stdout.startswith((b"cat:", b"run-as:")):
         return None, None
     return result.stdout, decode_save(result.stdout)
 
 def snapshot(serial, name):
+    ensure_foreground(serial)
     folder = ROOT / "artifacts" / "device-test"
     folder.mkdir(parents=True, exist_ok=True)
     image = adb(serial, "exec-out", "screencap", "-p").stdout

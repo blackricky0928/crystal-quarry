@@ -1,3 +1,4 @@
+"""Historical v0.1 scenarios. V2 campaign testing uses the Android test APK."""
 import json
 import base64
 import subprocess
@@ -10,6 +11,8 @@ SERIAL = "192.168.1.18:5555"
 FOLDER = ROOT / "artifacts" / "device-test"
 
 def restore(raw):
+    if raw[:4] != b"CQY1":
+        raise ValueError("This legacy helper only restores v1; use device_restore.py for v2")
     adb(SERIAL, "shell", "am", "force-stop", PACKAGE)
     # ASCII transport avoids Windows adb stdin control-character conversion.
     result = subprocess.run(["adb", "-s", SERIAL, "shell", "-T", "run-as", PACKAGE, "tee", "files/quarry-transfer.b64"],
@@ -132,6 +135,9 @@ def endgame():
 
 if __name__ == "__main__":
     import sys
+    raw, _ = read_save(SERIAL)
+    if raw is None or raw[:4] != b"CQY1":
+        raise SystemExit("v1 scenarios are only for 0.1.0. Use OfflineFlowTest/CampaignFlowTest for 0.2.0; no changes made.")
     action = sys.argv[1]
     result = {"difficulty": difficulty_checks, "reduced": reduced_motion, "font": font_scale, "endgame": endgame}[action]()
     (FOLDER / f"{action}-checks.json").write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")

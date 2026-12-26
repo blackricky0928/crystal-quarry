@@ -132,7 +132,9 @@ object GameRules {
         return index
     }
 
-    fun turn(state: GameState, direction: Direction, random: (() -> Double)? = null): TurnResult? {
+    fun turn(state: GameState, direction: Direction,
+        stoneEvery: Int = state.difficulty.every, stoneHits: Int = state.difficulty.hits,
+        random: (() -> Double)? = null): TurnResult? {
         if (state.over) return null
         val result = slide(state.board, state.size, direction)
         if (!result.moved) return null
@@ -143,8 +145,8 @@ object GameRules {
         var stone = -1
         var countdown = state.untilStone - 1
         if (countdown <= 0) {
-            stone = spawnStone(board, state.difficulty.hits, nextRandom)
-            countdown = state.difficulty.every
+            stone = spawnStone(board, stoneHits, nextRandom)
+            countdown = stoneEvery
         }
         val next = state.copy(
             board = board.toList(), score = state.score + result.gained,

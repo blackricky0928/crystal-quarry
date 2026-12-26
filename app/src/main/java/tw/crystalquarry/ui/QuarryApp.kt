@@ -7,6 +7,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -61,7 +63,7 @@ fun QuarryApp(vm: GameViewModel) {
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    BackHandler(ui.overlay != null || ui.screen == Screen.GAME) { vm.back() }
+    BackHandler(ui.overlay != null || ui.screen != Screen.HOME) { vm.back() }
     val move: (Direction) -> Unit = { direction ->
         if (vm.move(direction) && ui.data.preferences.haptics)
             view.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)
@@ -74,14 +76,17 @@ fun QuarryApp(vm: GameViewModel) {
             when {
                 ui.loading -> CircularProgressIndicator(Modifier.align(Alignment.Center), color = Mint)
                 ui.screen == Screen.HOME -> HomeScreen(ui, vm)
+                ui.screen == Screen.LEVELS -> LevelScreen(ui, vm)
                 else -> GameScreen(ui, vm, move)
             }
             if (!ui.loading) {
-                if (ui.recoveryNotice) QuarryDialog("存檔需要重建", "原本的存檔無法讀取。你可以重新開始探索；原檔會在下次成功儲存時被取代。", vm::dismissRecovery) {
-                    PrimaryAction("知道了", vm::dismissRecovery)
+                if (ui.recoveryNotice) QuarryDialog("存檔需要重建", "原存檔無法讀取，可能損壞或來自較新版本。選擇重建會先在裝置保留原檔副本，再建立新進度。", {}) {
+                    PrimaryAction("保留原檔並重建", vm::dismissRecovery)
                 }
                 else if (ui.overlay != null) OverlayContent(ui, vm)
-                else if (ui.screen == Screen.GAME && ui.data.game?.over == true && ui.animation == null) Results(ui, vm)
+                else if (ui.screen == Screen.GAME && ui.terminal && ui.animation == null) {
+                    if (ui.mode == GameMode.CAMPAIGN) CampaignResults(ui, vm) else Results(ui, vm)
+                }
             }
         }
     }
@@ -120,6 +125,15 @@ private fun HomeScreen(ui: QuarryUi, vm: GameViewModel) {
             drawSpark(c + Offset(size.height * .59f, -size.height * .24f), 3.dp.toPx(), Mint.copy(alpha = .7f))
         }
         Column(Modifier.widthIn(max = 500.dp).fillMaxWidth()) {
+            PrimaryAction("關卡探索 · ${ui.durableCompleted.size} / 10", vm::levels, Modifier.testTag("campaign"))
+            ui.data.campaign?.let { run ->
+                Spacer(Modifier.height(8.dp))
+                SecondaryAction("接續第 ${run.level.id} 關 · ${run.level.title}", vm::resumeCampaign,
+                    Modifier.testTag("resume-campaign"))
+            }
+            Spacer(Modifier.height(24.dp))
+            Eyebrow("無盡模式 / ENDLESS")
+            Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("選擇探索深度", fontSize = 13.sp, color = Mist)
                 Text("01 — 03", color = Gold, fontSize = 11.sp, letterSpacing = 2.sp)
@@ -164,8 +178,65 @@ private fun HomeScreen(ui: QuarryUi, vm: GameViewModel) {
 }
 
 @Composable
+private fun LevelScreen(ui: QuarryUi, vm: GameViewModel) {
+    LazyColumn(Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 16.dp)) {
+        item {
+            SmallAction("返回首頁", vm::home)
+            Text("第一章 · 礦脈甦醒", color = Paper, fontSize = 27.sp)
+            Text("已通關 ${ui.durableCompleted.size} / 10 · 逐關解鎖，可重玩已通關關卡", color = Mist, fontSize = 13.sp)
+            SaveStatus(ui, vm)
+        }
+        items(Campaign.levels, key = { it.id }) { level ->
+            val unlocked = Campaign.unlocked(level.id, ui.durableCompleted)
+            val active = ui.data.campaign?.takeIf { it.level.id == level.id && it.outcome == RunOutcome.PLAYING }
+            val label = when {
+                !unlocked -> "未解鎖"
+                active != null -> "接續"
+                level.id in ui.durableCompleted -> "已通關 · 重玩"
+                else -> "開始"
+            }
+            PanelBox {
+                Text("${level.id.toString().padStart(2, '0')}  ${level.title}", color = if (unlocked) Paper else Mist, fontSize = 19.sp)
+                Text("${level.goal.label} · ${level.moveLimit?.let { "$it 步內" } ?: "不限步數"}", color = Mint, fontSize = 13.sp)
+                Text("每 ${level.stoneEvery} 步落石 · ${level.stoneHits} 擊碎石", color = Mist, fontSize = 12.sp)
+                OutlinedButton(onClick = { vm.chooseLevel(level.id) }, enabled = unlocked && !ui.saving && !ui.saveError,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("level-${level.id}")) {
+                    Text("第 ${level.id} 關 · $label")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CampaignResults(ui: QuarryUi, vm: GameViewModel) {
+    val run = ui.data.campaign ?: return
+    val committed = !ui.saving && !ui.saveError
+    val won = run.outcome == RunOutcome.WON
+    val title = when {
+        !committed -> "正在保存關卡結果"
+        won && run.level.id == 10 -> "第一章完成！"
+        won -> "第 ${run.level.id} 關通關！"
+        run.outcome == RunOutcome.LOST_MOVES -> "步數用盡"
+        else -> "棋盤無法移動"
+    }
+    QuarryDialog(title, if (won) "${run.level.goal.label} · 使用 ${run.state.turns} 步"
+        else "${run.level.goal.label} · 目前 ${run.level.goal.value(run.state)}。重試將回到相同開局。", vm::home) {
+        SaveStatus(ui, vm)
+        if (committed) {
+            if (won && run.level.id < 10) PrimaryAction("下一關 →", vm::nextLevel, Modifier.testTag("next-level"))
+            if (won && run.level.id == 10) Text("十道礦脈已點亮。你可以重玩關卡，或回到無盡模式繼續探索。", color = Mint)
+            SecondaryAction("重試本關", vm::start, Modifier.testTag("retry-level"))
+            SecondaryAction("返回選關", vm::levels)
+        }
+        SecondaryAction("返回首頁", vm::home)
+    }
+}
+
+@Composable
 private fun GameScreen(ui: QuarryUi, vm: GameViewModel, move: (Direction) -> Unit) {
-    val game = ui.data.game ?: return
+    val game = ui.game ?: return
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState())
         .padding(horizontal = 20.dp, vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Column(Modifier.widthIn(max = 500.dp).fillMaxWidth()) {
@@ -176,11 +247,11 @@ private fun GameScreen(ui: QuarryUi, vm: GameViewModel, move: (Direction) -> Uni
             Spacer(Modifier.height(18.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Eyebrow("${game.difficulty.label} / SCORE")
+                    Eyebrow(if (ui.mode == GameMode.CAMPAIGN) "第 ${ui.data.campaign?.level?.id} 關 / SCORE" else "${game.difficulty.label} / SCORE")
                     Text(number(game.score), color = Paper, fontSize = 44.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Light,
                         modifier = Modifier.testTag("score"))
                 }
-                Column(horizontalAlignment = Alignment.End) {
+                if (ui.mode == GameMode.ENDLESS) Column(horizontalAlignment = Alignment.End) {
                     Text("最佳紀錄", color = Mist, fontSize = 11.sp)
                     Spacer(Modifier.height(6.dp))
                     Text(number(ui.data.best[game.difficulty] ?: 0), color = Gold, fontSize = 20.sp, fontFamily = FontFamily.Serif)
@@ -188,6 +259,16 @@ private fun GameScreen(ui: QuarryUi, vm: GameViewModel, move: (Direction) -> Uni
                 }
             }
             Spacer(Modifier.height(16.dp))
+            if (ui.mode == GameMode.CAMPAIGN) {
+                val run = ui.data.campaign ?: return
+                PanelBox {
+                    Text("${run.level.title} · ${run.level.goal.label}", color = Mint, fontSize = 16.sp)
+                    Text("目前 ${run.level.goal.value(game)} / ${run.level.goal.target} · " +
+                        (run.remaining?.let { "剩餘 $it 步" } ?: "不限步數"), color = Paper, fontSize = 14.sp)
+                    Text(run.level.hint, color = Mist, fontSize = 12.sp)
+                }
+                Spacer(Modifier.height(12.dp))
+            }
             Board(game, ui.animation, ui.data.preferences.reducedMotion, move, vm::finishAnimation)
             Spacer(Modifier.height(16.dp))
             PanelBox {
@@ -197,7 +278,7 @@ private fun GameScreen(ui: QuarryUi, vm: GameViewModel, move: (Direction) -> Uni
                 }
                 Spacer(Modifier.height(10.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    repeat(game.difficulty.every) { i ->
+                    repeat(if (ui.mode == GameMode.CAMPAIGN) ui.data.campaign?.level?.stoneEvery ?: 9 else game.difficulty.every) { i ->
                         Box(Modifier.weight(1f).height(3.dp).clip(RoundedCornerShape(2.dp))
                             .background(if (i < game.untilStone) (if (game.untilStone <= 2) Gold else Mint) else Mist.copy(alpha = .14f)))
                     }
@@ -232,6 +313,7 @@ private fun GameScreen(ui: QuarryUi, vm: GameViewModel, move: (Direction) -> Uni
 @Composable
 private fun Board(game: GameState, animation: AnimationTurn?, reduced: Boolean,
     onMove: (Direction) -> Unit, onAnimationEnd: (Long) -> Unit) {
+    val sprites = remember { TileSprites() }
     val progress = remember { Animatable(1f) }
     LaunchedEffect(animation?.id, reduced) {
         if (animation != null && !reduced) {
@@ -287,18 +369,17 @@ private fun Board(game: GameState, animation: AnimationTurn?, reduced: Boolean,
         val fxT = ((t - .40f) / .60f).coerceIn(0f, 1f)
         val radius = cell * .37f
         if (anim != null && t < .40f) {
-            anim.before.forEachIndexed { index, value -> if (value < 0) drawStone(center(index), radius, -value) }
+            anim.before.forEachIndexed { index, value -> if (value < 0) with(sprites) { tile(center(index), radius, value) } }
             anim.result.slide.moves.forEach { m ->
                 val position = center(m.from) + (center(m.to) - center(m.from)) * (1 - (1 - slideT).pow(3))
-                drawCrystal(position, radius, m.level)
+                with(sprites) { tile(position, radius, m.level) }
             }
         } else {
             game.board.forEachIndexed { index, value ->
                 val spawn = anim != null && (index == anim.result.spawned || index == anim.result.stone)
                 val fused = anim != null && index in anim.result.slide.fused
                 val scale = if (spawn) (.2f + .8f * minOf(1f, fxT * 2)) else if (fused) (1 + .15f * sin(fxT * PI).toFloat()) else 1f
-                if (value > 0) drawCrystal(center(index), radius * scale, value, alpha = if (spawn) minOf(1f, fxT * 3) else 1f)
-                if (value < 0) drawStone(center(index), radius * scale, -value, alpha = if (spawn) minOf(1f, fxT * 3) else 1f)
+                with(sprites) { tile(center(index), radius, value, scale, if (spawn) minOf(1f, fxT * 3) else 1f) }
             }
             if (anim != null) {
                 anim.result.slide.fused.forEach { index ->
@@ -341,14 +422,20 @@ private fun OverlayContent(ui: QuarryUi, vm: GameViewModel) {
             SecondaryAction("重新開始", { vm.show(Overlay.RESTART) })
             SecondaryAction("返回首頁", vm::home)
         }
-        Overlay.RESTART -> QuarryDialog("開始新的探索？", "目前棋局將被取代，最佳紀錄會保留。新棋局難度：${ui.selected.label}。", vm::closeOverlay) {
+        Overlay.RESTART -> QuarryDialog("開始新的探索？", if (ui.mode == GameMode.CAMPAIGN && ui.screen == Screen.GAME)
+            "本關將回到相同開局，已通關紀錄會保留。無盡模式不受影響。"
+            else "目前無盡棋局將被取代，最佳紀錄會保留。新棋局難度：${ui.selected.label}。", vm::closeOverlay) {
             PrimaryAction("確認重新開始", vm::start, Modifier.testTag("confirm-restart"))
+            SecondaryAction("保留目前棋局", vm::closeOverlay)
+        }
+        Overlay.REPLACE_LEVEL -> QuarryDialog("切換關卡？", "目前關卡棋局會被取代。已通關紀錄和無盡模式進度會保留。", vm::closeOverlay) {
+            PrimaryAction("確認切換關卡", vm::confirmLevel)
             SecondaryAction("保留目前棋局", vm::closeOverlay)
         }
         Overlay.ABOUT -> {
             val context = LocalContext.current
             val license = remember { context.assets.open("PocketArcade-LICENSE.txt").bufferedReader().use { it.readText() } }
-            QuarryDialog("晶礦秘境", "CRYSTAL QUARRY · 0.1.0\n離線試玩版 · 無帳號、無廣告\n\n玩法依據 PocketArcade Gem Quarry 改寫，美術與 Android 介面重新設計。", vm::closeOverlay) {
+            QuarryDialog("晶礦秘境", "CRYSTAL QUARRY · 0.2.0\n離線關卡版 · 無帳號、無廣告\n\n玩法依據 PocketArcade Gem Quarry 改寫，美術與 Android 介面重新設計。", vm::closeOverlay) {
                 Text(license, color = Mist, fontSize = 11.sp, lineHeight = 18.sp)
                 PrimaryAction("返回秘境", vm::closeOverlay)
             }
@@ -430,7 +517,7 @@ private fun SaveStatus(ui: QuarryUi, vm: GameViewModel) {
     if (ui.saveError) {
         Text("儲存失敗，請確認裝置空間後重試。", color = Gold, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         SmallAction("重試儲存", vm::retrySave)
-    } else if (ui.data.game != null) {
+    } else if (ui.data.game != null || ui.data.campaign != null) {
         Text(if (ui.saving) "正在保存探索…" else "探索已保存在此裝置", color = Mist.copy(alpha = .6f), fontSize = 10.sp,
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp), textAlign = TextAlign.Center)
     }

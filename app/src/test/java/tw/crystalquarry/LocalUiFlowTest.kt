@@ -12,7 +12,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
-import tw.crystalquarry.data.SaveCodec
+import tw.crystalquarry.data.SaveCodecV2
 import java.io.File
 
 /** Local Android simulation: verifies UI logic; does not replace physical-device checks. */
@@ -55,14 +55,14 @@ class LocalUiFlowTest {
             compose.onNodeWithContentDescription(description).performScrollTo().performClick()
         }
         compose.waitForIdle()
-        val file = File(compose.activity.filesDir, "quarry-v1.bin")
+        val file = File(compose.activity.filesDir, "quarry-v2.bin")
         compose.waitUntil(10_000) {
-            runCatching { SaveCodec.decode(file.readBytes()).game!!.turns >= 2 }.getOrDefault(false)
+            runCatching { SaveCodecV2.decode(file.readBytes()).game!!.turns >= 2 }.getOrDefault(false)
         }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("探索已保存在此裝置").fetchSemanticsNodes().isNotEmpty()
         }
-        val saved = SaveCodec.decode(file.readBytes())
+        val saved = SaveCodecV2.decode(file.readBytes())
         assertEquals(25, saved.game!!.board.size)
         assertTrue(saved.preferences.arrows)
         compose.onNodeWithTag("board").performScrollTo()
@@ -71,14 +71,45 @@ class LocalUiFlowTest {
         compose.onNodeWithText("稍作停留").assertIsDisplayed()
         compose.onNodeWithText("返回首頁").performScrollTo().performClick()
         compose.onNodeWithTag("resume").performScrollTo().performClick()
-        assertEquals(saved.game, SaveCodec.decode(file.readBytes()).game)
+        assertEquals(saved.game, SaveCodecV2.decode(file.readBytes()).game)
         compose.onNodeWithTag("board").assertIsDisplayed()
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()
         if (compose.onAllNodesWithText("繼續探索").fetchSemanticsNodes().isNotEmpty())
             compose.onNodeWithText("繼續探索").performClick()
         compose.onNodeWithTag("board").assertIsDisplayed()
-        assertEquals(saved.game, SaveCodec.decode(file.readBytes()).game)
+        assertEquals(saved.game, SaveCodecV2.decode(file.readBytes()).game)
+    }
+
+    @Test
+    fun campaignGoalUnlockReplaceAndFixedRetry() {
+        compose.waitUntil(20_000) { compose.onAllNodesWithTag("campaign").fetchSemanticsNodes().isNotEmpty() }
+        val file = File(compose.activity.filesDir, "quarry-v2.bin")
+        compose.onNodeWithTag("campaign").performScrollTo().performClick()
+        compose.onNodeWithTag("level-2").assertIsNotEnabled()
+        compose.onNodeWithTag("level-1").performScrollTo().performClick()
+        compose.onNodeWithText("初見微光 · 合成 3 階水晶").assertExists()
+        screenshot("campaign-goal.png")
+        compose.onNodeWithTag("board").performScrollTo().performTouchInput { swipeUp() }
+        compose.onNodeWithTag("board").performScrollTo().performTouchInput { swipeRight() }
+        compose.waitUntil(15_000) { compose.onAllNodesWithTag("next-level").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(setOf(1), SaveCodecV2.decode(file.readBytes()).completed)
+        compose.onNodeWithTag("next-level").performClick()
+        compose.onNodeWithTag("pause").performScrollTo().performClick()
+        compose.onNodeWithText("返回首頁").performScrollTo().performClick()
+        compose.onNodeWithTag("campaign").performScrollTo().performClick()
+        compose.onNodeWithTag("level-1").performScrollTo().performClick()
+        compose.onNodeWithText("確認切換關卡").performClick()
+        compose.onNodeWithTag("board").performScrollTo().performTouchInput { swipeLeft() }
+        compose.onNodeWithTag("pause").performScrollTo().performClick()
+        compose.onNodeWithText("重新開始").performScrollTo().performClick()
+        compose.onNodeWithTag("confirm-restart").performClick()
+        compose.waitUntil(10_000) {
+            runCatching { SaveCodecV2.decode(file.readBytes()).campaign?.state?.turns == 0 }.getOrDefault(false)
+        }
+        val saved = SaveCodecV2.decode(file.readBytes())
+        assertEquals(tw.crystalquarry.core.Campaign.levels.first().start(), saved.campaign)
+        assertEquals(setOf(1), saved.completed)
     }
 
     @Test

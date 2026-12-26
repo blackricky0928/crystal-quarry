@@ -5,7 +5,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
-import tw.crystalquarry.data.SaveCodec
+import tw.crystalquarry.data.SaveCodecV2
 import java.io.File
 
 class OfflineFlowTest {
@@ -25,14 +25,14 @@ class OfflineFlowTest {
         compose.onNodeWithTag("board").performTouchInput { swipeLeft() }
         compose.onNodeWithTag("board").performTouchInput { swipeDown() }
         compose.onNodeWithTag("board").performTouchInput { swipeRight() }
-        val file = File(compose.activity.filesDir, "quarry-v1.bin")
+        val file = File(compose.activity.filesDir, "quarry-v2.bin")
         compose.waitUntil(10_000) {
-            runCatching { SaveCodec.decode(file.readBytes()).game!!.turns >= 1 }.getOrDefault(false)
+            runCatching { SaveCodecV2.decode(file.readBytes()).game!!.turns >= 1 }.getOrDefault(false)
         }
         compose.waitUntil(10_000) {
             compose.onAllNodesWithText("探索已保存在此裝置").fetchSemanticsNodes().isNotEmpty()
         }
-        val saved = SaveCodec.decode(file.readBytes())
+        val saved = SaveCodecV2.decode(file.readBytes())
         assertNotNull(saved.game)
         assertEquals(25, saved.game!!.board.size)
         assertTrue(saved.preferences.arrows)
@@ -41,13 +41,13 @@ class OfflineFlowTest {
         compose.onNodeWithText("返回首頁").performScrollTo().performClick()
         compose.onNodeWithTag("resume").performScrollTo().performClick()
         compose.onNodeWithTag("board").assertIsDisplayed()
-        assertEquals(saved.game, SaveCodec.decode(file.readBytes()).game)
+        assertEquals(saved.game, SaveCodecV2.decode(file.readBytes()).game)
         compose.activityRule.scenario.recreate()
         compose.waitForIdle()
         // Recreation can pause the run; resuming must not change the saved board.
         val continueButton = compose.onAllNodesWithText("繼續探索").fetchSemanticsNodes()
         if (continueButton.isNotEmpty()) compose.onNodeWithText("繼續探索").performClick()
         compose.onNodeWithTag("board").assertIsDisplayed()
-        assertEquals(saved.game, SaveCodec.decode(file.readBytes()).game)
+        assertEquals(saved.game, SaveCodecV2.decode(file.readBytes()).game)
     }
 }

@@ -12,7 +12,9 @@ data class Preferences(val haptics: Boolean = true, val reducedMotion: Boolean =
 data class SaveData(
     val game: GameState? = null,
     val best: Map<Difficulty, Long> = emptyMap(),
-    val preferences: Preferences = Preferences()
+    val preferences: Preferences = Preferences(),
+    val campaign: tw.crystalquarry.core.CampaignRun? = null,
+    val completed: Set<Int> = emptySet()
 )
 
 /** Small versioned format. CRC detects accidental corruption; no network or account data. */

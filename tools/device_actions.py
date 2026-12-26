@@ -5,12 +5,16 @@ import re
 import time
 import xml.etree.ElementTree as ET
 from pathlib import Path
-from device_probe import adb, snapshot, read_save, ROOT, PACKAGE
+from device_probe import adb, snapshot, read_save, ROOT, PACKAGE, ensure_foreground
 
 def nodes(serial):
+    ensure_foreground(serial)
     adb(serial, "shell", "uiautomator", "dump", "/sdcard/quarry-window.xml")
     data = adb(serial, "exec-out", "cat", "/sdcard/quarry-window.xml").stdout
-    return list(ET.fromstring(data).iter("node"))
+    result = list(ET.fromstring(data).iter("node"))
+    if not any(n.attrib.get("package") == PACKAGE for n in result):
+        raise RuntimeError("Expected game UI not found; stopping device interaction")
+    return result
 
 def bounds(node):
     return list(map(int, re.findall(r"\d+", node.attrib["bounds"])))
@@ -37,6 +41,7 @@ def board_bounds(serial):
     raise AssertionError("Board not visible")
 
 def swipe(serial, direction, box):
+    ensure_foreground(serial)
     x1, y1, x2, y2 = box
     cx, cy = (x1+x2)//2, (y1+y2)//2
     dx, dy = (x2-x1)//3, (y2-y1)//3
@@ -55,24 +60,20 @@ def wait_saved(serial, timeout=6):
     raise AssertionError("No stable save")
 
 def continue_game(serial):
-    current = nodes(serial)
-    for node in current:
-        if node.attrib.get("text") == "繼續探索":
-            tap(serial, "繼續探索")
+    for attempt in range(6):
+        current = nodes(serial)
+        for node in current:
+            if node.attrib.get('text') == '繼續探索':
+                tap(serial, '繼續探索')
+                return
+        if any(n.attrib.get('content-desc', '').startswith('5乘5棋盤') for n in current):
             return
-    for node in current:
-        if node.attrib.get("content-desc", "").startswith("5乘5棋盤"):
-            return
-    for node in current:
-        if node.attrib.get("text", "").startswith("繼續探索"):
-            tap(serial, node.attrib["text"])
-            return
-    adb(serial, "shell", "input", "swipe", "540", "1450", "540", "600", "350")
-    for node in nodes(serial):
-        if node.attrib.get("text", "").startswith("繼續探索"):
-            tap(serial, node.attrib["text"])
-            return
-    raise AssertionError("No resume action")
+        for node in current:
+            if node.attrib.get('text', '').startswith('繼續探索'):
+                tap(serial, node.attrib['text'])
+                return
+        adb(serial, 'shell', 'input', 'swipe', '540', '1450', '540', '600', '350')
+    raise AssertionError('No resume action')
 
 def cold_start(serial):
     before = wait_saved(serial)
