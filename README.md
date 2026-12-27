@@ -76,6 +76,8 @@ cd ../..
 
 實際測試環境、結果與限制見 [測試紀錄](docs/TESTING.md)。
 
+0.2.0 已通過 34 項 JVM 測試及 HTC M8 的兩項裝置流程，包含 10 關觸控重播與存檔接續。相同條件下幀時間 P50 由 73 ms 降至 13 ms，但低階 M8 仍未穩定達到 60 fps；詳見 [實機報告](docs/DEVICE_TEST_0.2.md)。
+
 ## 美術與授權
 
 背景使用內建 imagegen 產生；提示詞與檔案位置見 [美術來源](art/ASSETS.md)。寶石與岩石以 Kotlin Canvas 程式繪製，圖示採 Android VectorDrawable，均可直接修改。沒有加入音樂或音效。

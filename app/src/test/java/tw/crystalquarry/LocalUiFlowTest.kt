@@ -82,6 +82,7 @@ class LocalUiFlowTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h568dp-xxhdpi")
     fun campaignGoalUnlockReplaceAndFixedRetry() {
         compose.waitUntil(20_000) { compose.onAllNodesWithTag("campaign").fetchSemanticsNodes().isNotEmpty() }
         val file = File(compose.activity.filesDir, "quarry-v2.bin")
@@ -89,6 +90,10 @@ class LocalUiFlowTest {
         compose.onNodeWithTag("level-2").assertIsNotEnabled()
         compose.onNodeWithTag("level-1").performScrollTo().performClick()
         compose.onNodeWithText("初見微光 · 合成 3 階水晶").assertExists()
+        // M8's 640 dp display leaves about 568 dp after system bars. All five
+        // rows must be visible before scrolling; clipped semantics lose height.
+        val board = compose.onNodeWithTag("board").fetchSemanticsNode().boundsInRoot
+        assertEquals("Campaign board clipped on short screen", board.width, board.height, 1f)
         screenshot("campaign-goal.png")
         compose.onNodeWithTag("board").performScrollTo().performTouchInput { swipeUp() }
         compose.onNodeWithTag("board").performScrollTo().performTouchInput { swipeRight() }

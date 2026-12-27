@@ -244,10 +244,14 @@ private fun GameScreen(ui: QuarryUi, vm: GameViewModel, move: (Direction) -> Uni
                 Text("晶礦秘境", color = Paper, fontSize = 17.sp, letterSpacing = 3.sp)
                 SmallAction("暫停  Ⅱ", { vm.show(Overlay.PAUSE) }, Modifier.testTag("pause"))
             }
-            Spacer(Modifier.height(18.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
+            Spacer(Modifier.height(if (ui.mode == GameMode.CAMPAIGN) 8.dp else 18.dp))
+            if (ui.mode == GameMode.CAMPAIGN) Row(Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Eyebrow("第 ${ui.data.campaign?.level?.id} 關 / CHAPTER 01")
+                Text("分數 ${number(game.score)}", color = Paper, fontSize = 16.sp, modifier = Modifier.testTag("score"))
+            } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.SpaceBetween) {
                 Column {
-                    Eyebrow(if (ui.mode == GameMode.CAMPAIGN) "第 ${ui.data.campaign?.level?.id} 關 / SCORE" else "${game.difficulty.label} / SCORE")
+                    Eyebrow("${game.difficulty.label} / SCORE")
                     Text(number(game.score), color = Paper, fontSize = 44.sp, fontFamily = FontFamily.Serif, fontWeight = FontWeight.Light,
                         modifier = Modifier.testTag("score"))
                 }
@@ -258,7 +262,7 @@ private fun GameScreen(ui: QuarryUi, vm: GameViewModel, move: (Direction) -> Uni
                     Spacer(Modifier.height(6.dp))
                 }
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(if (ui.mode == GameMode.CAMPAIGN) 8.dp else 16.dp))
             if (ui.mode == GameMode.CAMPAIGN) {
                 val run = ui.data.campaign ?: return
                 PanelBox {

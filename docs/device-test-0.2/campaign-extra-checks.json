@@ -1,0 +1,12 @@
+{
+  "pass": true,
+  "resumedLevel": 5,
+  "resumedTurns": 3,
+  "allSavedFieldsEqualAfterForceStop": true,
+  "retryMatchesFixedOpening": true,
+  "lossAtMoveLimit": 36,
+  "completedLevelsPreserved": true,
+  "endlessAndBestUnchanged": true,
+  "boardFullyVisibleAtStart": true,
+  "launch": "Starting: Intent { cmp=tw.crystalquarry/.MainActivity }\r\nStatus: ok\r\nActivity: tw.crystalquarry/.MainActivity\r\nThisTime: 2025\r\nTotalTime: 2025\r\nWaitTime: 2056\r\nComplete\r\n"
+}

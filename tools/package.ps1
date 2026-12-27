@@ -12,7 +12,7 @@ $included = @('app/src', 'app/build.gradle.kts', 'art', 'docs', 'gradle',
     'gradlew', 'gradlew.bat', 'settings.gradle.kts', 'build.gradle.kts',
     'gradle.properties', 'README.md', 'THIRD_PARTY_NOTICES.md', '.gitignore', '.gitattributes',
     'tools/package.ps1', 'tools/reference/package.json', 'tools/reference/package-lock.json', 'tools/reference/generate.mjs',
-    'tools/reference/check-device.mjs', 'tools/device_probe.py', 'tools/device_actions.py', 'tools/device_scenarios.py', 'tools/device_restore.py')
+    'tools/reference/check-device.mjs', 'tools/device_probe.py', 'tools/device_actions.py', 'tools/device_scenarios.py', 'tools/device_restore.py', 'tools/campaign_device_checks.py')
 Push-Location $projectRoot
 try {
     & tar.exe -a -cf (Join-Path $artifactDirectory 'CrystalQuarry-0.2.0-source.zip') @included

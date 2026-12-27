@@ -1,6 +1,7 @@
 """Read-only ADB evidence capture for Crystal Quarry; preserves binary save/screenshot bytes."""
 import argparse
 import json
+import os
 import re
 import struct
 import subprocess
@@ -101,9 +102,12 @@ def encode_save(save):
     return bytes(payload) + struct.pack(">Q", zlib.crc32(payload))
 
 def read_save(serial):
-    result = adb(serial, "exec-out", "run-as", PACKAGE, "cat", "files/quarry-v2.bin", check=False)
-    if not result.returncode and not result.stdout.startswith((b"cat:", b"run-as:")) and result.stdout:
-        return result.stdout, decode_save(result.stdout)
+    # Explicit v1 selection is only for side-by-side benchmarks of the old APK.
+    # Its process cannot update the newer v2 file left on disk during a downgrade.
+    if os.environ.get("QUARRY_SAVE_VERSION") != "1":
+        result = adb(serial, "exec-out", "run-as", PACKAGE, "cat", "files/quarry-v2.bin", check=False)
+        if not result.returncode and not result.stdout.startswith((b"cat:", b"run-as:")) and result.stdout:
+            return result.stdout, decode_save(result.stdout)
     result = adb(serial, "exec-out", "run-as", PACKAGE, "cat", "files/quarry-v1.bin", check=False)
     if result.returncode or result.stdout.startswith((b"cat:", b"run-as:")):
         return None, None

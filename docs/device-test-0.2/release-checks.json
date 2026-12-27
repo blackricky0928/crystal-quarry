@@ -1,0 +1,14 @@
+{
+  "pass": true,
+  "device": "HTC M8 / API 27",
+  "version": "0.2.0",
+  "latestApkMigrationFromV1Pass": true,
+  "originalV1BytesPreserved": true,
+  "originalV2BytesRestored": true,
+  "endlessTurns": 104,
+  "score": 3595,
+  "testPackageRemoved": true,
+  "completedLevelsRestored": [],
+  "apkSha256": "8b58d3080fdb21ef97fb8f77ced1b025cc55932c5a20a0b37b9903bceace5ee4",
+  "migrationLaunch": "Starting: Intent { cmp=tw.crystalquarry/.MainActivity }\r\nStatus: ok\r\nActivity: tw.crystalquarry/.MainActivity\r\nThisTime: 2222\r\nTotalTime: 2222\r\nWaitTime: 2240\r\nComplete\r\n"
+}

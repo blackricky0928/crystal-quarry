@@ -1,0 +1,26 @@
+{
+  "baseline": {
+    "frames": 237,
+    "jank": "237 (100.00%)",
+    "p50ms": 73,
+    "p90ms": 121,
+    "p95ms": 150
+  },
+  "optimized": {
+    "frames": 365,
+    "jank": "110 (30.14%)",
+    "p50ms": 13,
+    "p90ms": 53,
+    "p95ms": 73
+  },
+  "sameStartAndEndStates": true,
+  "apkSha256": "8b58d3080fdb21ef97fb8f77ced1b025cc55932c5a20a0b37b9903bceace5ee4",
+  "device": "HTC M8 / API 27",
+  "buildVariant": "debug",
+  "gesturesPerVersion": 20,
+  "validMovesPerVersion": 20,
+  "mode": "ENDLESS / NORMAL",
+  "baselineVersion": "0.1.0",
+  "optimizedVersion": "0.2.0",
+  "baselineApkSha256": "5d6442e8ef5fb824dc56372744a04db53def68add9ddb10abdb8dea8860d6685"
+}
